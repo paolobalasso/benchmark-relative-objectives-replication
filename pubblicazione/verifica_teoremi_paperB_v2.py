@@ -11,16 +11,22 @@ sostanziali rispetto alla v1 riguardano gli enunciati corretti, non il codice:
   - nuova caratterizzazione dell'inerzia EFFETTIVA (quella che conta per il training):
     S grad_w L e' invariante in b se e solo se L(w;b) = F(w) + G(1'w, b). Nuovi test T1b e T1c;
   - Teorema 3.2(4) richiede Lambda di classe C2 e la condizione di rango sullo Jacobiano dei
-    blocchi. Nuovo test T11 con CONTROESEMPIO quando i blocchi sono piu' degli asset;
-  - Corollary 3.5 riformulato come "se e solo se" piu' limitazione bilaterale con la varianza
+    blocchi. Il test T11 distingue tre casi: rango pieno che basta per l'attivazione;
+    degenerazione PUNTUALE da un vettore fisso nel nucleo, che non si estende ai pesi vicini;
+    inerzia sull'intera cella, che richiede struttura nel pannello dei rendimenti (sotto-periodi
+    duplicati) e non discende dal solo conteggio blocchi > asset;
+  - Corollario 3.5 riformulato come "se e solo se" piu' limitazione bilaterale con la varianza
     pesata, invece di un rapporto che poteva essere 0/0. Nuovi test T9b e T9c (caso limite in cui
     numeratore e denominatore vanno a zero insieme);
-  - legge di scala in tau: si distingue il SUP sulla traiettoria del benchmark (che diverge come
-    tau^-2) dal valore a b FISSATO con eccesso non nullo (che va a zero). Nuovo test T7b su due
-    ordini di grandezza.
+  - legge di scala in tau: si distingue il SUP sulla traiettoria del benchmark dal valore a b
+    FISSATO con eccesso non nullo (che va a zero). Gli esponenti dipendono dalla normalizzazione:
+    a kappa = 1 il sup cresce come tau^-2 e la variazione totale come tau^-1; a kappa = tau il sup
+    cresce come tau^-1 e la variazione totale e' costante. Test T7b e T7c.
 
-Tolleranze: dichiarate nella tabella finale, una per test. Semi: SEME (dati) e SEME_B (benchmark).
-Nessun sistema allenabile, nessun parametro di produzione, nessun dato reale.
+Numerazione dei risultati: quella del manoscritto corrente (Teoremi 3.1-3.3, Lemma 3.4,
+Corollario 3.5). Tolleranze: dichiarate nella tabella finale, una per test.
+Semi: SEME per i rendimenti, SEME + 7 per il benchmark, e gli scostamenti dichiarati nei singoli
+test. Nessun sistema allenabile, nessun parametro di produzione, nessun dato reale.
 """
 
 import numpy as np
@@ -320,7 +326,7 @@ def main():
         for i in range(N):
             e6 = max(e6, abs(-gpp * J[l, i] / (K * TAU ** 2)
                              - curvatura_mista(L_attivo, w, b0, l, i)))
-    registra('T6', e6 < 5e-3, 'Teorema 3.3(3) modulatore', '5e-3', '%.2e' % e6,
+    registra('T6', e6 < 5e-3, 'Teorema 3.3(2) modulatore', '5e-3', '%.2e' % e6,
              'forma a modulatore, verificata su tutti i K x N incroci')
 
     # ── T7 Teorema 3.3(4): variazione totale ────────────────────────────────────────────────
@@ -335,7 +341,7 @@ def main():
     tv = tv_di_tau(TAU)
     tv_att = abs(J[l, i]) / (K * TAU)
     e7 = abs(tv - tv_att) / tv_att
-    registra('T7', e7 < 1e-3, 'Teorema 3.3(4) variazione', '1e-3 rel', '%.2e' % e7,
+    registra('T7', e7 < 1e-3, 'Teorema 3.3(3) variazione', '1e-3 rel', '%.2e' % e7,
              'integrale %.5f contro |J|/(K tau) = %.5f' % (tv, tv_att))
 
     # ── T7b legge di scala in tau, due ordini di grandezza (nuovo) ──────────────────────────
@@ -355,7 +361,7 @@ def main():
                      * abs(J[l, i]) / (K * t ** 2) for t in taus])
     decresce = punt[0] < punt[-1] * 1e-6
     ok7b = e7b < 1e-3 and abs(pend_sup + 2) < 0.02 and abs(pend_tv + 1) < 0.02 and decresce
-    registra('T7b', ok7b, 'Teorema 3.3(4) scaling', '0.02 pend.', '%.3f' % e7b,
+    registra('T7b', ok7b, 'Teorema 3.3(3)-(4) scaling', '0.02 slope', '%.3f' % e7b,
              'pendenze log-log: sup %.3f (attesa -2), variazione %.3f (attesa -1); '
              'a b fisso la sensibilita va a zero' % (pend_sup, pend_tv))
 
@@ -388,7 +394,7 @@ def main():
             and abs(p_supT + 1) < 0.02 and abs(p_tvT) < 0.02
             and tv_costante < 1e-3 and abs(tvT[0] - tv_atteso) / tv_atteso < 1e-3
             and rapporto < 1e-3)
-    registra('T7c', ok7c, 'Teorema 3.3(4) normalizzazione', '0.02 pend.', '%.3f' % rapporto,
+    registra('T7c', ok7c, 'Teorema 3.3(4) normalizzazione', '0.02 slope', '%.3f' % rapporto,
              'kappa=1: sup %.3f, tv %.3f; kappa=tau: sup %.3f, tv %.3f (costante, = |J|/K); '
              'rapporto sup/tv = 1/(4 tau) invariante'
              % (p_sup1, p_tv1, p_supT, p_tvT))
@@ -407,11 +413,11 @@ def main():
              'simmetrica, semidefinita positiva, nucleo = span{1}, rango %d, forma = Var_w'
              % rango)
 
-    # ── T9 Corollary 3.5: se e solo se, e limitazione bilaterale ───────────────────────────
+    # ── T9 Corollario 3.5: se e solo se, e limitazione bilaterale ───────────────────────────
     J_pes = (J * sigma(arg)[:, None]).sum(axis=0)
     ok9 = (np.abs(S @ (np.ones(N) * 3.7)).max() < 1e-15
            and np.abs(S @ J_pes).max() > 1e-6)
-    registra('T9', ok9, 'Corollary 3.5(1)', '1e-15', '%.1e' % np.abs(S @ np.ones(N)).max(),
+    registra('T9', ok9, 'Corollario 3.5(1)', '1e-15', '%.1e' % np.abs(S @ np.ones(N)).max(),
              'input uniforme annullato; Jacobiano pesato reale non annullato')
 
     def limitazione(x):
@@ -423,7 +429,7 @@ def main():
 
     prove = [J_pes, np.linspace(-2, 3, N), np.ones(N) * 5.0, np.eye(N)[0]]
     ok9b = all(sx - 1e-12 <= n <= dx + 1e-12 for n, sx, dx, _ in map(limitazione, prove))
-    registra('T9b', ok9b, 'Corollary 3.5(2) limitazione', '1e-12', '0',
+    registra('T9b', ok9b, 'Corollario 3.5(2) limitazione', '1e-12', '0',
              'sqrt(w_min Var_w) <= ||S x|| <= sqrt(w_max Var_w) su 4 vettori di prova')
 
     # ── T9c caso limite: numeratore e denominatore entrambi piccoli (nuovo) ─────────────────
@@ -433,17 +439,17 @@ def main():
     delta = np.sqrt(float(w @ (base - w @ base) ** 2)) / np.linalg.norm(base)
     costante = np.abs(rho / rho[0] - 1).max() < 1e-9
     incorniciato = np.sqrt(w.min()) * delta - 1e-12 <= rho[0] <= np.sqrt(w.max()) * delta + 1e-12
-    registra('T9c', costante and incorniciato, 'Corollary 3.5(3)', '1e-9',
+    registra('T9c', costante and incorniciato, 'Corollario 3.5(3) caso limite', '1e-9',
              '%.1e' % np.abs(rho / rho[0] - 1).max(),
              'rho invariante di scala su 9 ordini: NON tende a zero se solo la scala svanisce')
 
-    # ── T10 Corollary 3.5(4): asset identici ───────────────────────────────────────────────
+    # ── T10 Corollario 3.5(3): asset identici ───────────────────────────────────────────────
     A_id = rendimenti(identici=True)
     J_id = jacobiano(w, A_id, B)
     arg_id = (b0 - u_di_w(w, A_id, B)) / TAU
     gz_id = S @ (-(J_id * sigma(arg_id)[:, None]).sum(axis=0) / (K * TAU))
     disp = np.abs(J_id - J_id[:, [0]]).max()
-    registra('T10', disp < 1e-12 and np.abs(gz_id).max() < 1e-12, 'Corollary 3.5(4)', '1e-12',
+    registra('T10', disp < 1e-12 and np.abs(gz_id).max() < 1e-12, 'Corollario 3.5(4)', '1e-12',
              '%.1e' % np.abs(gz_id).max(),
              'percorsi identici -> Jacobiano uniforme -> gradiente nei punteggi nullo')
 

@@ -1,17 +1,21 @@
 # -*- coding: utf-8 -*-
-"""Figure e tabella di verifica per il Paper B (Applied Mathematical Finance).
+"""Figure e tabella di verifica del Paper B.
 
-Produce contenuti NUOVI, non riciclati dal Paper A:
-  - Figure B1: profilo del modulatore g''(a/tau)/(K tau^2) per tre lisciature, e variazione
-    totale integrata in funzione di tau (pendenza -1 in scala logaritmica). Illustra il
-    Teorema 3.3(iv): la sensibilita' puntuale al benchmark diverge come tau^-2, il supporto si
-    contrae come tau, l'influenza integrata cresce come tau^-1.
-  - Figure B2: frazione di segnale attivo che sopravvive al filtro softmax in funzione della
-    dispersione trasversale del Jacobiano pesato. Illustra il Corollario 3.5: un Jacobiano pesato uniforme tra asset annulla
-    il segnale ai logits; traiettorie identiche costituiscono un caso esatto.
-  - Tabella 1: esito della verifica numerica dei teoremi (test, errore osservato).
+Punto di ingresso del pacchetto di replica: esegue la suite di verifica, scrive la Tabella 1 e
+disegna le Figure 1 e 2 del manoscritto.
 
-Uscite: pubblicazione/figure_paperB/figureB1_modulator.{png,pdf}, figureB2_filter.{png,pdf},
+  - Figura 1: profilo del modulatore g''(a/tau)/(K tau^2) per tre lisciature, e le leggi di scala
+    del Teorema 3.3(3) e (4). Gli esponenti dipendono dalla normalizzazione: a kappa = 1 il sup
+    sulla traiettoria del benchmark cresce come tau^-2 e la variazione totale come tau^-1; a
+    b FISSATO con eccesso non nullo la sensibilita' va invece a zero. Il rapporto fra le due
+    grandezze vale 1/(4 tau) per ogni normalizzazione.
+  - Figura 2: frazione di segnale attivo che sopravvive al filtro softmax in funzione della
+    dispersione trasversale del Jacobiano pesato. Illustra il Corollario 3.5: un universo i cui
+    asset si muovono insieme rende muto qualunque obiettivo attivo.
+  - Tabella 1: esito dei ventuno controlli numerici (enunciato, tolleranza, scarto osservato).
+
+Uscite: pubblicazione/figure_paperB/figureB1_modulator.{png,pdf,eps},
+        pubblicazione/figure_paperB/figureB2_filter.{png,pdf,eps},
         pubblicazione/paperB_tabella_verifica.md
 """
 
@@ -45,7 +49,8 @@ def sigma(x):
 
 
 def salva(fig, nome):
-    # EPS vettoriale oltre a PNG e PDF per riuso editoriale senza perdita di qualita'.
+    # EPS oltre a PNG e PDF: Mathematical Finance chiede le figure in TIFF o EPS (verificato
+    # sulla pagina viva delle linee guida). L'EPS e' vettoriale e non perde qualita'.
     os.makedirs(OUT, exist_ok=True)
     for est in ('png', 'pdf', 'eps'):
         fig.savefig(os.path.join(OUT, '%s.%s' % (nome, est)), bbox_inches='tight')
@@ -69,9 +74,9 @@ def figura_modulatore(K=4, J=1.0):
     axes[0].set_ylim(1e-6, None)
     axes[0].legend(frameon=False)
 
-    # pannello destro: le DUE leggi di scala vanno distinte (Teorema 3.3(iv) corretto).
-    # Il sup sulla traiettoria del benchmark diverge come tau^-2; la variazione totale come
-    # tau^-1; a benchmark FISSATO con eccesso non nullo la sensibilita' va invece a zero.
+    # pannello destro: le DUE leggi di scala vanno distinte (Teorema 3.3(3) e (4)).
+    # A kappa = 1 il sup sulla traiettoria del benchmark cresce come tau^-2 e la variazione totale
+    # come tau^-1; a benchmark FISSATO con eccesso non nullo la sensibilita' va invece a zero.
     taus = np.logspace(-3, -0.7, 40)
     tv, sup, punt = np.empty_like(taus), np.empty_like(taus), np.empty_like(taus)
     a_fisso = 0.05
@@ -99,7 +104,7 @@ def figura_modulatore(K=4, J=1.0):
 
 
 def figura_filtro():
-    """Corollario 3.5 corretto: rho incorniciato fra sqrt(w_min) delta e sqrt(w_max) delta,
+    """Corollario 3.5: rho incorniciato fra sqrt(w_min) delta e sqrt(w_max) delta,
     dove delta e' la dispersione NORMALIZZATA (invariante di scala). La versione precedente
     usava una dispersione non normalizzata, con cui l'enunciato era mal posto."""
     A_pieno = v.rendimenti()
@@ -159,7 +164,10 @@ DESCRIZIONI = {
                               'inertness throughout a cell'),
     'T5': ('Theorem 3.3(1)', 'smoothed gradient against finite differences'),
     'T6': ('Theorem 3.3(2)', 'modulator form, checked at all block-asset pairs'),
-    'T7': ('Theorem 3.3(3)', r'total variation equals $\lvert J_{l,i}\rvert/(K\tau)$'),
+    # il valore assoluto si scrive \lvert...\rvert e non con le barre verticali: dentro una cella
+    # di tabella Markdown una barra e' un separatore, e la riga finirebbe con otto celle invece di
+    # sei, coi valori sfalsati di due posizioni. E' successo davvero, fino al 23/09/2026.
+    'T7': ('Theorem 3.3(3)', 'total variation equals $\\lvert J_{l,i}\\rvert/(K\\tau)$'),
     'T7b': ('Theorem 3.3(3) and (4)', 'log-log slopes at $\\kappa = 1$; decay at fixed benchmark'),
     'T7c': ('Theorem 3.3(4)', 'slopes under both normalisations, $\\tau$-independence of the '
                               'total variation at $\\kappa = \\tau$, invariance of the ratio'),
@@ -171,28 +179,44 @@ DESCRIZIONI = {
 }
 
 
+def numeri_di(testo):
+    """Parti di teorema citate in una stringa, es. 'Theorem 3.3(2)' -> ['3.3(2)']."""
+    return re.findall(r'\d+\.\d+(?:\(\d+\))?', testo)
+
+
 def tabella_verifica():
     v.main()
-    righe = ['**Table 1.** Numerical verification of analytical results in Sections 3 '
-             'and 4 using central finite differences, algebraic identities, rank and kernel '
-             'diagnostics, and scaling checks as appropriate. Synthetic single-factor returns, '
-             'base seed %d (additional fixed seeds for targeted checks), %d assets, %d days, '
-             '%d blocks, smoothing width %.3f. Test criteria and tolerances are specified '
-             'in the replication code.'
+    # Le etichette che la suite stampa a video e quelle della Tabella 1 devono citare la stessa
+    # parte di teorema. Divergevano: la suite diceva «Teorema 3.3(3) modulatore» dove la tabella
+    # diceva «Theorem 3.3(2)», e un referee che esegue il pacchetto allegato vedeva
+    # un'attribuzione in contrasto con quella pubblicata.
+    disallineate = [(n, e, DESCRIZIONI[n][0])
+                    for n, _ok, e, _t, _d, _x in v.esiti
+                    if n in DESCRIZIONI and numeri_di(e) and numeri_di(e) != numeri_di(DESCRIZIONI[n][0])]
+    assert not disallineate, ('etichette della suite e della tabella in contrasto: %s'
+                              % '; '.join('%s: "%s" contro "%s"' % d for d in disallineate))
+    righe = ['**Table 1.** Numerical verification of every analytical statement of Section 3. '
+             'Eleven of the twenty-one checks compare a derivative formula with a '
+             'derivative obtained by central finite differences, that is, with an instrument '
+             'that shares no algebra with the derivation; the other ten test algebraic '
+             'identities and scaling laws against their closed forms, since they involve no '
+             'differentiation. Synthetic single-factor returns, seed %d, %d assets, %d days, '
+             '%d blocks, smoothing width %.3f; the benchmark is fixed, not random. Tolerances '
+             'are declared per test and were fixed before the tests were run.'
              % (v.SEME, v.N, v.T, v.K, v.TAU),
              '',
              '| Test | Statement | What is checked | Tolerance | Discrepancy | Result |',
              '|---|---|---|---|---|---|']
     for nome, ok, _enunciato_it, tolleranza, discrepanza, _dettaglio in v.esiti:
         enunciato, cosa = DESCRIZIONI.get(nome, ('-', '-'))
-        # Presentation-only English labels; do not modify numerical test criteria.
-        if nome == 'T7':
-            tolleranza = '1e-3 relative error'
-        elif nome in ('T7b', 'T7c'):
-            tolleranza = '0.02 slope deviation; 1e-3 relative error'
-        righe.append('| %s | %s | %s | %s | %s | %s |'
-                     % (nome, enunciato, cosa, tolleranza, discrepanza,
-                        'pass' if ok else 'FAIL'))
+        celle = [nome, enunciato, cosa, str(tolleranza), str(discrepanza),
+                 'pass' if ok else 'FAIL']
+        # una barra verticale in una cella la spezza in due: va intercettata qui, non scoperta
+        # nel DOCX gia' caricato in redazione
+        for c in celle:
+            assert '|' not in c, ('la cella "%s" contiene una barra verticale: usa \\lvert e '
+                                  '\\rvert nella formula' % c)
+        righe.append('| ' + ' | '.join(celle) + ' |')
     n_ok = sum(1 for e in v.esiti if e[1])
     righe += ['', '*Note.* Four checks are retained as regression '
                   'checks because they discriminate between statements that a less careful '
